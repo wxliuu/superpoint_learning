@@ -8,6 +8,7 @@
 #include <sstream>
 
 namespace fs = std::filesystem;
+using Clock = std::chrono::steady_clock;
 
 struct Options {
     std::string img1;
@@ -153,12 +154,17 @@ int main(int argc, char** argv) {
 
     try {
         SuperPointOnnx sp(opt.model, opt.nms_dist, opt.conf_thresh, opt.nn_thresh, opt.max_kpts);
+
+        auto t0 = Clock::now();
         auto res1 = sp.run(img1_f);
+        auto t1 = Clock::now();
         auto res2 = sp.run(img2_f);
+        auto t2 = Clock::now();
 
         Matcher matcher(opt.nn_thresh);
         std::vector<float> scores;
         auto matches = matcher.match(res1.descriptors, res2.descriptors, scores);
+        auto t3 = Clock::now();
 
         std::cout << "Detected points: img1=" << res1.points.size()
                   << ", img2=" << res2.points.size() << std::endl;
@@ -166,6 +172,16 @@ int main(int argc, char** argv) {
 
         cv::Mat vis = drawMatchesImage(img1_u8, img2_u8, res1, res2, matches, scores,
                                        opt.nn_thresh, opt.display_scale);
+        auto t4 = Clock::now();
+
+        double infer1_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        double infer2_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
+        double match_ms  = std::chrono::duration<double, std::milli>(t3 - t2).count();
+        double total_ms  = std::chrono::duration<double, std::milli>(t4 - t0).count();
+        std::cout << "Timing (ms): infer1=" << infer1_ms
+                  << ", infer2=" << infer2_ms
+                  << ", match="  << match_ms
+                  << ", total="  << total_ms << std::endl;
 
         fs::path result_dir = project_root / "results";
         fs::create_directories(result_dir);
