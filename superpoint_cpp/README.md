@@ -10,7 +10,7 @@
 ```
 superpoint_cpp/
   CMakeLists.txt
-  models/superpoint.onnx           # 由 scripts/export_superpoint_onnx.py 生成
+  models/superpoint_fixed480x640.onnx   # 由 scripts/export_superpoint_onnx.py 生成（固定 480x640）
   scripts/export_superpoint_onnx.py
   src/
     SuperPointOnnx.{h,cpp}
@@ -43,8 +43,8 @@ cd /root/dev/DL/superpoint_cpp/build
 ./superpoint_match \
   --img1 ../../assets/image1.png \
   --img2 ../../assets/image2.png \
-  --model ../models/superpoint.onnx \
-  --max_kpts 0 \
+  --model ../models/superpoint_fixed480x640.onnx \
+  --max_kpts 800 \
   --no_display                # 远程无 GUI 时可加
 ```
 输出：

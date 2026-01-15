@@ -13,13 +13,13 @@ using Clock = std::chrono::steady_clock;
 struct Options {
     std::string img1;
     std::string img2;
-    std::string model = "models/superpoint.onnx";
-    int H = 0;
-    int W = 0;
+    std::string model = "models/superpoint_fixed480x640.onnx";
+    int H = 480;
+    int W = 640;
     int nms_dist = 4;
     float conf_thresh = 0.015f;
     float nn_thresh = 0.7f;
-    int max_kpts = 0;
+    int max_kpts = 800;
     int display_scale = 2;
     bool no_display = false;
 };
@@ -27,13 +27,13 @@ struct Options {
 static void printUsage(const char* prog) {
     std::cout << "Usage: " << prog << " --img1 <path> --img2 <path> [options]\n"
               << "Options:\n"
-              << "  --model <path>           ONNX model path (default models/superpoint.onnx)\n"
-              << "  --H <int>                resize height (default: original)\n"
-              << "  --W <int>                resize width (default: original)\n"
+              << "  --model <path>           ONNX model path (default models/superpoint_fixed480x640.onnx)\n"
+              << "  --H <int>                resize height (default: 480)\n"
+              << "  --W <int>                resize width (default: 640)\n"
               << "  --nms_dist <int>         NMS distance (default 4)\n"
               << "  --conf_thresh <float>    confidence threshold (default 0.015)\n"
               << "  --nn_thresh <float>      descriptor NN threshold (default 0.7)\n"
-              << "  --max_kpts <int>         max keypoints per image (0=unlimited, default 0)\n"
+              << "  --max_kpts <int>         max keypoints per image (0=unlimited, default 800, recommended 600-800)\n"
               << "  --display_scale <int>    visualization scale (default 2)\n"
               << "  --no_display             skip imshow (still saves result)\n";
 }
@@ -144,8 +144,15 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    if (opt.H > 0 && opt.W > 0) {
+    if (opt.H != 480 || opt.W != 640) {
+        std::cout << "Warning: forcing input size to 480x640 to match fixed ONNX model." << std::endl;
+        opt.H = 480;
+        opt.W = 640;
+    }
+    if (img1_u8.rows != opt.H || img1_u8.cols != opt.W) {
         cv::resize(img1_u8, img1_u8, cv::Size(opt.W, opt.H), 0, 0, cv::INTER_AREA);
+    }
+    if (img2_u8.rows != opt.H || img2_u8.cols != opt.W) {
         cv::resize(img2_u8, img2_u8, cv::Size(opt.W, opt.H), 0, 0, cv::INTER_AREA);
     }
 

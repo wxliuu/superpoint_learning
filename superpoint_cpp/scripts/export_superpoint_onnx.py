@@ -2,6 +2,7 @@
 import argparse
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 class SuperPointNet(nn.Module):
     def __init__(self):
@@ -51,14 +52,17 @@ class SuperPointNet(nn.Module):
 
 def main():
     parser = argparse.ArgumentParser(description='Export SuperPoint to ONNX')
-    parser.add_argument('--weights', default='/root/dev/DL/SuperPointPretrainedNetwork/superpoint_v1.pth',
+    parser.add_argument('--weights', default='../../SuperPointPretrainedNetwork/superpoint_v1.pth',
                         help='path to superpoint_v1.pth')
-    parser.add_argument('--output', default='/root/dev/DL/superpoint_cpp/models/superpoint.onnx',
+    parser.add_argument('--output', default='../models/superpoint_fixed480x640.onnx',
                         help='output onnx path')
-    parser.add_argument('--H', type=int, default=240)
-    parser.add_argument('--W', type=int, default=320)
-    parser.add_argument('--opset', type=int, default=12)
+    parser.add_argument('--H', type=int, default=480)
+    parser.add_argument('--W', type=int, default=640)
+    parser.add_argument('--opset', type=int, default=13)
     args = parser.parse_args()
+
+    if args.H != 480 or args.W != 640:
+        raise ValueError("This export is fixed to H=480, W=640 to match C++ inference.")
 
     device = torch.device('cpu')
     model = SuperPointNet().to(device)
@@ -68,22 +72,34 @@ def main():
 
     dummy = torch.randn(1, 1, args.H, args.W, device=device)
 
-    dynamic_axes = {
-        'input': {2: 'height', 3: 'width'},
-        'semi': {2: 'h8', 3: 'w8'},
-        'desc': {2: 'h8', 3: 'w8'}
-    }
+    class ExportWrapper(nn.Module):
+        def __init__(self, core_model):
+            super().__init__()
+            self.core = core_model
+
+        def forward(self, x):
+            semi, desc = self.core(x)
+            prob = F.softmax(semi, dim=1)
+            prob_no_dust = prob[:, :-1, :, :]  # [1,64,Hc,Wc]
+            # reshape to full-res heatmap: (1,1,H,W)
+            b, _, h8, w8 = prob_no_dust.shape
+            heatmap = prob_no_dust.view(b, 8, 8, h8, w8)
+            heatmap = heatmap.permute(0, 3, 1, 4, 2).reshape(b, 1, h8 * 8, w8 * 8)
+            return heatmap, desc
+
+    wrapper = ExportWrapper(model).to(device)
 
     torch.onnx.export(
-        model,
+        wrapper,
         dummy,
         args.output,
         export_params=True,
         opset_version=args.opset,
         do_constant_folding=True,
         input_names=['input'],
-        output_names=['semi', 'desc'],
-        dynamic_axes=dynamic_axes,
+        output_names=['heatmap', 'desc'],
+        dynamic_axes=None,
+        verbose=False,
     )
     print(f"Exported ONNX to {args.output}")
 

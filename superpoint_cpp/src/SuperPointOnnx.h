@@ -3,6 +3,7 @@
 #include <opencv2/opencv.hpp>
 #include <vector>
 #include <string>
+#include <thread>
 
 class SuperPointOnnx {
 public:
@@ -28,24 +29,43 @@ public:
 
 private:
     Result process(const cv::Mat& gray);
-    std::vector<int> nmsFast(const std::vector<cv::Point2f>& pts,
-                             const std::vector<float>& confs,
-                             int H, int W) const;
-    void sampleDescriptors(const float* coarse_desc, int Hc, int Wc,
+    void ensureBuffers();
+    std::vector<int> nmsCoarse(const std::vector<cv::Point2f>& pts,
+                               const std::vector<float>& confs);
+    void sampleDescriptors(const float* coarse_desc,
                            const std::vector<cv::Point2f>& pts,
-                           int H, int W, cv::Mat& out_desc) const;
+                           cv::Mat& out_desc) const;
 
     Ort::Env env_{ORT_LOGGING_LEVEL_WARNING, "superpoint"};
     Ort::Session session_{nullptr};
     Ort::SessionOptions session_options_;
     Ort::MemoryInfo memory_info_{Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)};
+    Ort::RunOptions run_options_{nullptr};
+    Ort::IoBinding binding_{nullptr};
+
+    std::vector<float> input_buf_;
+    std::vector<float> heatmap_buf_;
+    std::vector<float> desc_buf_;
+    Ort::Value input_val_{nullptr};
+    Ort::Value heatmap_val_{nullptr};
+    Ort::Value desc_val_{nullptr};
+    cv::Mat heatmap_mat_;
+    cv::Mat1b grid_coarse_;
+    std::vector<cv::Point2f> pts_buf_;
+    std::vector<float> confs_buf_;
+
     std::vector<const char*> input_names_;
     std::vector<const char*> output_names_;
+
+    const int H_ = 480;
+    const int W_ = 640;
+    const int cell_ = 8;
+    const int Hc_ = H_ / cell_;
+    const int Wc_ = W_ / cell_;
+    const int border_remove_ = 4;
 
     int nms_dist_;
     float conf_thresh_;
     float nn_thresh_;
     int max_kpts_;
-    const int cell_ = 8;
-    const int border_remove_ = 4;
 };
