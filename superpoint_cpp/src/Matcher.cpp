@@ -11,6 +11,7 @@ std::vector<cv::DMatch> Matcher::match(const cv::Mat& desc1, const cv::Mat& desc
     if (desc1.empty() || desc2.empty()) return matches;
     CV_Assert(desc1.rows == desc2.rows);
     const int d = desc1.rows;
+    (void)d;
     const int n1 = desc1.cols;
     const int n2 = desc2.cols;
     if (n1 == 0 || n2 == 0) return matches;

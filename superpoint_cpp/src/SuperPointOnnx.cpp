@@ -1,7 +1,9 @@
 #include "SuperPointOnnx.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
+#include <iostream>
 #include <stdexcept>
 #include <filesystem>
 
@@ -11,11 +13,41 @@ SuperPointOnnx::SuperPointOnnx(const std::string& model_path,
                                int nms_dist,
                                float conf_thresh,
                                float nn_thresh,
-                               int max_kpts)
-    : nms_dist_(nms_dist), conf_thresh_(conf_thresh), nn_thresh_(nn_thresh), max_kpts_(max_kpts) {
-    session_options_.SetGraphOptimizationLevel(ORT_ENABLE_BASIC);
-    session_options_.SetIntraOpNumThreads(1);
-    session_ = Ort::Session(env_, model_path.c_str(), session_options_);
+                               int max_kpts,
+                               bool use_gpu)
+    : nms_dist_(nms_dist), conf_thresh_(conf_thresh), nn_thresh_(nn_thresh), max_kpts_(max_kpts), use_gpu_(use_gpu), model_path_(model_path) {
+    session_options_.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+    session_options_.SetIntraOpNumThreads(0);
+    if (use_gpu_) {
+        try {
+            OrtCUDAProviderOptions cuda_opts{};
+            cuda_opts.device_id = 0;
+            cuda_opts.cudnn_conv_algo_search = OrtCudnnConvAlgoSearchExhaustive;
+            cuda_opts.arena_extend_strategy = 1; // kNextPowerOfTwo
+            cuda_opts.gpu_mem_limit = std::numeric_limits<size_t>::max();
+            cuda_opts.do_copy_in_default_stream = 1;
+            session_options_.AppendExecutionProvider_CUDA(cuda_opts);
+        } catch (const Ort::Exception& e) {
+            std::cerr << "[SuperPointOnnx] CUDA EP init failed, fallback to CPU: "
+                      << e.what() << std::endl;
+            use_gpu_ = false;
+        }
+    }
+    try {
+        session_ = Ort::Session(env_, model_path.c_str(), session_options_);
+    } catch (const Ort::Exception& e) {
+        if (use_gpu_) {
+            std::cerr << "[SuperPointOnnx] CUDA session creation failed, fallback to CPU: "
+                      << e.what() << std::endl;
+            use_gpu_ = false;
+            Ort::SessionOptions cpu_options;
+            cpu_options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+            cpu_options.SetIntraOpNumThreads(0);
+            session_ = Ort::Session(env_, model_path_.c_str(), cpu_options);
+        } else {
+            throw;
+        }
+    }
     // Names are fixed in our export script.
     input_names_ = {"input"};
     output_names_ = {"semi", "desc"};
@@ -48,9 +80,28 @@ SuperPointOnnx::Result SuperPointOnnx::process(const cv::Mat& gray) {
         memory_info_, const_cast<float*>(gray.ptr<float>()), input_size,
         input_shape, 4);
 
-    auto output_tensors = session_.Run(Ort::RunOptions{nullptr},
-                                       input_names_.data(), &input_tensor, 1,
-                                       output_names_.data(), output_names_.size());
+    std::vector<Ort::Value> output_tensors;
+    try {
+        output_tensors = session_.Run(Ort::RunOptions{nullptr},
+                                      input_names_.data(), &input_tensor, 1,
+                                      output_names_.data(), output_names_.size());
+    } catch (const Ort::Exception& e) {
+        if (use_gpu_) {
+            std::cerr << "[SuperPointOnnx] CUDA run failed, fallback to CPU: "
+                      << e.what() << std::endl;
+            // Re-create session without CUDA EP
+            use_gpu_ = false;
+            Ort::SessionOptions cpu_options;
+            cpu_options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+            cpu_options.SetIntraOpNumThreads(0);
+            session_ = Ort::Session(env_, model_path_.c_str(), cpu_options);
+            output_tensors = session_.Run(Ort::RunOptions{nullptr},
+                                          input_names_.data(), &input_tensor, 1,
+                                          output_names_.data(), output_names_.size());
+        } else {
+            throw;
+        }
+    }
 
     // semi: [1, 65, Hc, Wc]
     const float* semi = output_tensors[0].GetTensorData<float>();

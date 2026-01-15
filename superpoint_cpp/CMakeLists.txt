@@ -10,7 +10,7 @@ find_package(OpenCV REQUIRED)
 include_directories(${OpenCV_INCLUDE_DIRS})
 
 # ONNX Runtime
-set(ONNXRUNTIME_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../common/onnxruntime-linux-x64-1.20.1)
+set(ONNXRUNTIME_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../common/onnxruntime-linux-x64-gpu-1.19.2)
 include_directories(${ONNXRUNTIME_ROOT}/include)
 link_directories(${ONNXRUNTIME_ROOT}/lib64)
 set(ONNXRUNTIME_LIB onnxruntime)

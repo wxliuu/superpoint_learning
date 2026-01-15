@@ -22,6 +22,7 @@ struct Options {
     int max_kpts = 0;
     int display_scale = 2;
     bool no_display = false;
+    bool use_gpu = false;
 };
 
 static void printUsage(const char* prog) {
@@ -35,7 +36,8 @@ static void printUsage(const char* prog) {
               << "  --nn_thresh <float>      descriptor NN threshold (default 0.7)\n"
               << "  --max_kpts <int>         max keypoints per image (0=unlimited, default 0)\n"
               << "  --display_scale <int>    visualization scale (default 2)\n"
-              << "  --no_display             skip imshow (still saves result)\n";
+              << "  --no_display             skip imshow (still saves result)\n"
+              << "  --use_gpu                use CUDA execution provider if available\n";
 }
 
 static bool parseArgs(int argc, char** argv, Options& opt) {
@@ -59,6 +61,7 @@ static bool parseArgs(int argc, char** argv, Options& opt) {
         else if (a == "--max_kpts") opt.max_kpts = std::stoi(require_val(a));
         else if (a == "--display_scale") opt.display_scale = std::stoi(require_val(a));
         else if (a == "--no_display") opt.no_display = true;
+        else if (a == "--use_gpu") opt.use_gpu = true;
         else {
             std::cerr << "Unknown argument: " << a << "\n";
             return false;
@@ -153,7 +156,7 @@ int main(int argc, char** argv) {
     cv::Mat img2_f = toGrayFloat(img2_u8);
 
     try {
-        SuperPointOnnx sp(opt.model, opt.nms_dist, opt.conf_thresh, opt.nn_thresh, opt.max_kpts);
+        SuperPointOnnx sp(opt.model, opt.nms_dist, opt.conf_thresh, opt.nn_thresh, opt.max_kpts, opt.use_gpu);
 
         auto t0 = Clock::now();
         auto res1 = sp.run(img1_f);

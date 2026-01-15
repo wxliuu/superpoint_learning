@@ -38,6 +38,7 @@ CMD=("$BIN"
   --nn_thresh "$NN_THRESH"
   --max_kpts "$MAX_KPTS"
   --display_scale "$DISPLAY_SCALE"
+  --use_gpu
 )
 
 if [ "$NO_DISPLAY" -eq 1 ]; then

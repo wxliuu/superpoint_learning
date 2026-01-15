@@ -17,7 +17,8 @@ public:
                    int nms_dist = 4,
                    float conf_thresh = 0.015f,
                    float nn_thresh = 0.7f,
-                   int max_kpts = 0);
+                   int max_kpts = 0,
+                   bool use_gpu = false);
 
     Result run(const cv::Mat& gray); // gray float32 [0,1], single channel
 
@@ -41,11 +42,12 @@ private:
     Ort::MemoryInfo memory_info_{Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)};
     std::vector<const char*> input_names_;
     std::vector<const char*> output_names_;
-
     int nms_dist_;
     float conf_thresh_;
     float nn_thresh_;
     int max_kpts_;
+    bool use_gpu_ = false;
+    std::string model_path_;
     const int cell_ = 8;
     const int border_remove_ = 4;
 };
