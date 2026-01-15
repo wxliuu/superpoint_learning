@@ -1,30 +1,68 @@
 #include "Matcher.h"
-
-Matcher::Matcher(float nn_thresh)
-    : nn_thresh_(nn_thresh), matcher_(cv::NORM_L2, /*crossCheck=*/true) {}
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 std::vector<cv::DMatch> Matcher::match(const cv::Mat& desc1, const cv::Mat& desc2,
                                        std::vector<float>& out_scores) const {
     std::vector<cv::DMatch> matches;
     out_scores.clear();
+
     if (desc1.empty() || desc2.empty()) return matches;
     CV_Assert(desc1.rows == desc2.rows);
+    const int d = desc1.rows;
+    const int n1 = desc1.cols;
+    const int n2 = desc2.cols;
+    if (n1 == 0 || n2 == 0) return matches;
 
-    // OpenCV BFMatcher expects descriptors as N x D
-    cv::Mat desc1_t = desc1.t();
-    cv::Mat desc2_t = desc2.t();
+    // Compute similarity matrix S = desc1^T * desc2  (n1 x n2)
+    cv::Mat sim = desc1.t() * desc2; // CV_32F
 
-    matcher_.match(desc1_t, desc2_t, matches);
-
-    // filter by nn_thresh_
-    std::vector<cv::DMatch> filtered;
-    filtered.reserve(matches.size());
-    out_scores.reserve(matches.size());
-    for (const auto& m : matches) {
-        if (m.distance < nn_thresh_) {
-            filtered.push_back(m);
-            out_scores.push_back(m.distance);
+    std::vector<int> idx12(n1, -1);
+    std::vector<float> dist12(n1, std::numeric_limits<float>::max());
+    for (int i = 0; i < n1; ++i) {
+        const float* srow = sim.ptr<float>(i);
+        float best = std::numeric_limits<float>::max();
+        int bestj = -1;
+        for (int j = 0; j < n2; ++j) {
+            float dot = std::max(-1.0f, std::min(1.0f, srow[j]));
+            float dist = std::sqrt(std::max(0.0f, 2.0f - 2.0f * dot));
+            if (dist < best) {
+                best = dist;
+                bestj = j;
+            }
         }
+        idx12[i] = bestj;
+        dist12[i] = best;
     }
-    return filtered;
+
+    std::vector<int> idx21(n2, -1);
+    for (int j = 0; j < n2; ++j) {
+        float best = std::numeric_limits<float>::max();
+        int besti = -1;
+        for (int i = 0; i < n1; ++i) {
+            float dot = std::max(-1.0f, std::min(1.0f, sim.at<float>(i, j)));
+            float dist = std::sqrt(std::max(0.0f, 2.0f - 2.0f * dot));
+            if (dist < best) {
+                best = dist;
+                besti = i;
+            }
+        }
+        idx21[j] = besti;
+    }
+
+    for (int i = 0; i < n1; ++i) {
+        int j = idx12[i];
+        if (j < 0) continue;
+        if (idx21[j] != i) continue; // mutual check
+        float dist = dist12[i];
+        if (dist >= nn_thresh_) continue;
+        cv::DMatch m;
+        m.queryIdx = i;
+        m.trainIdx = j;
+        m.distance = dist; // store distance as in python
+        matches.push_back(m);
+        out_scores.push_back(dist);
+    }
+    return matches;
 }
