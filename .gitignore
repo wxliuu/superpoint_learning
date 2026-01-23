@@ -1,3 +1,5 @@
 superpoint_cpp/build/
 superpoint_cpp/results/
 common/onnxruntime-linux-x64-gpu-1.19.2
+build/
+output/
