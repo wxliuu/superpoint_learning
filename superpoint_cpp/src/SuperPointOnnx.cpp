@@ -14,8 +14,15 @@ SuperPointOnnx::SuperPointOnnx(const std::string& model_path,
                                float conf_thresh,
                                float nn_thresh,
                                int max_kpts,
-                               bool use_gpu)
-    : nms_dist_(nms_dist), conf_thresh_(conf_thresh), nn_thresh_(nn_thresh), max_kpts_(max_kpts), use_gpu_(use_gpu), model_path_(model_path) {
+                               bool use_gpu,
+                               bool descriptors_only)
+    : nms_dist_(nms_dist),
+      conf_thresh_(conf_thresh),
+      nn_thresh_(nn_thresh),
+      max_kpts_(max_kpts),
+      use_gpu_(use_gpu),
+      descriptors_only_(descriptors_only),
+      model_path_(model_path) {
     session_options_.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
     session_options_.SetIntraOpNumThreads(0);
     if (use_gpu_) {
@@ -50,7 +57,8 @@ SuperPointOnnx::SuperPointOnnx(const std::string& model_path,
     }
     // Names are fixed in our export script.
     input_names_ = {"input"};
-    output_names_ = {"semi", "desc"};
+    output_names_full_ = {"semi", "desc"};
+    output_names_desc_only_ = {"desc"};
 }
 
 SuperPointOnnx::Result SuperPointOnnx::run(const cv::Mat& gray) {
@@ -69,6 +77,63 @@ SuperPointOnnx::Result SuperPointOnnx::run(const cv::Mat& gray) {
     return process(gray);
 }
 
+void SuperPointOnnx::extractDescriptors(const cv::Mat& gray,
+                                        const std::vector<cv::Point2f>& pts,
+                                        cv::Mat& out_desc) {
+    const int H = gray.rows;
+    const int W = gray.cols;
+    const int64_t input_shape[4] = {1, 1, H, W};
+    size_t input_size = static_cast<size_t>(H) * static_cast<size_t>(W);
+
+    // Create tensor view on image data (no extra copy).
+    Ort::Value input_tensor = Ort::Value::CreateTensor<float>(
+        memory_info_, const_cast<float*>(gray.ptr<float>()), input_size,
+        input_shape, 4);
+
+    std::vector<Ort::Value> output_tensors;
+    try {
+        output_tensors = session_.Run(Ort::RunOptions{nullptr},
+                                      input_names_.data(), &input_tensor, 1,
+                                      (descriptors_only_ ? output_names_desc_only_.data() : output_names_full_.data()),
+                                      (descriptors_only_ ? output_names_desc_only_.size() : output_names_full_.size()));
+    } catch (const Ort::Exception& e) {
+        if (use_gpu_) {
+            std::cerr << "[SuperPointOnnx] CUDA run failed, fallback to CPU: "
+                      << e.what() << std::endl;
+            // Re-create session without CUDA EP
+            use_gpu_ = false;
+            Ort::SessionOptions cpu_options;
+            cpu_options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+            cpu_options.SetIntraOpNumThreads(0);
+            session_ = Ort::Session(env_, model_path_.c_str(), cpu_options);
+            output_tensors = session_.Run(Ort::RunOptions{nullptr},
+                                          input_names_.data(), &input_tensor, 1,
+                                          (descriptors_only_ ? output_names_desc_only_.data() : output_names_full_.data()),
+                                          (descriptors_only_ ? output_names_desc_only_.size() : output_names_full_.size()));
+        } else {
+            throw;
+        }
+    }
+
+    // desc: [1, 256, Hc, Wc]
+    const Ort::Value& desc_tensor = descriptors_only_ ? output_tensors[0] : output_tensors[1];
+    const float* coarse_desc = desc_tensor.GetTensorData<float>();
+    auto desc_shape = desc_tensor.GetTensorTypeAndShapeInfo().GetShape();
+    int Hc = static_cast<int>(desc_shape[2]);
+    int Wc = static_cast<int>(desc_shape[3]);
+    // std::cout << "[SuperPointOnnx] extractDescriptors: Hc=" << Hc << " Wc=" << Wc << std::endl;
+
+    sampleDescriptors(coarse_desc, Hc, Wc, pts, H, W, out_desc);
+
+}
+
+cv::Mat SuperPointOnnx::extractDescriptors(const cv::Mat& gray,
+                                           const std::vector<cv::Point2f>& pts) {
+    cv::Mat out;
+    extractDescriptors(gray, pts, out);
+    return out;
+}
+
 SuperPointOnnx::Result SuperPointOnnx::process(const cv::Mat& gray) {
     const int H = gray.rows;
     const int W = gray.cols;
@@ -84,7 +149,7 @@ SuperPointOnnx::Result SuperPointOnnx::process(const cv::Mat& gray) {
     try {
         output_tensors = session_.Run(Ort::RunOptions{nullptr},
                                       input_names_.data(), &input_tensor, 1,
-                                      output_names_.data(), output_names_.size());
+                                      output_names_full_.data(), output_names_full_.size());
     } catch (const Ort::Exception& e) {
         if (use_gpu_) {
             std::cerr << "[SuperPointOnnx] CUDA run failed, fallback to CPU: "
@@ -97,7 +162,7 @@ SuperPointOnnx::Result SuperPointOnnx::process(const cv::Mat& gray) {
             session_ = Ort::Session(env_, model_path_.c_str(), cpu_options);
             output_tensors = session_.Run(Ort::RunOptions{nullptr},
                                           input_names_.data(), &input_tensor, 1,
-                                          output_names_.data(), output_names_.size());
+                                          output_names_full_.data(), output_names_full_.size());
         } else {
             throw;
         }
@@ -108,6 +173,7 @@ SuperPointOnnx::Result SuperPointOnnx::process(const cv::Mat& gray) {
     auto semi_shape = output_tensors[0].GetTensorTypeAndShapeInfo().GetShape();
     int Hc = static_cast<int>(semi_shape[2]);
     int Wc = static_cast<int>(semi_shape[3]);
+    // std::cout << "[SuperPointOnnx] process: Hc=" << Hc << " Wc=" << Wc << std::endl;
 
     // desc: [1, 256, Hc, Wc]
     const float* coarse_desc = output_tensors[1].GetTensorData<float>();

@@ -15,6 +15,17 @@ include_directories(${ONNXRUNTIME_ROOT}/include)
 link_directories(${ONNXRUNTIME_ROOT}/lib64)
 set(ONNXRUNTIME_LIB onnxruntime)
 
+set(SUPER_LIB_NAME "superpoint")
+set(SUPER_SRCS
+    src/SuperPointOnnx.cpp
+    src/Matcher.cpp
+    )
+
+add_library(${SUPER_LIB_NAME} ${SUPER_SRCS})
+# target_link_libraries(${SUPER_LIB_NAME} PUBLIC ${ONNXRUNTIME_LIB} ${OpenCV_LIBS})
+target_link_libraries(${SUPER_LIB_NAME} PUBLIC ${ONNXRUNTIME_LIB})
+set_property(TARGET ${SUPER_LIB_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
+
 add_executable(superpoint_match
     src/main.cpp
     src/SuperPointOnnx.cpp
@@ -28,5 +39,20 @@ target_link_libraries(superpoint_match
 
 # RPATH so the binary can find onnxruntime.so in-place
 set_target_properties(superpoint_match PROPERTIES
+    BUILD_RPATH "${ONNXRUNTIME_ROOT}/lib64"
+    INSTALL_RPATH "${ONNXRUNTIME_ROOT}/lib64")
+
+
+# Example: match points with descriptors
+add_executable(match_point_with_descriptor
+    src/match_point_with_descriptor.cpp
+)
+
+target_link_libraries(match_point_with_descriptor
+    ${OpenCV_LIBS}
+    ${SUPER_LIB_NAME}
+)
+
+set_target_properties(match_point_with_descriptor PROPERTIES
     BUILD_RPATH "${ONNXRUNTIME_ROOT}/lib64"
     INSTALL_RPATH "${ONNXRUNTIME_ROOT}/lib64")
