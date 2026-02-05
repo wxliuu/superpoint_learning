@@ -19,6 +19,7 @@ set(SUPER_LIB_NAME "superpoint")
 set(SUPER_SRCS
     src/SuperPointOnnx.cpp
     src/Matcher.cpp
+    src/LightGlueOnnx.cpp
     )
 
 add_library(${SUPER_LIB_NAME} ${SUPER_SRCS})
@@ -54,5 +55,19 @@ target_link_libraries(match_point_with_descriptor
 )
 
 set_target_properties(match_point_with_descriptor PROPERTIES
+    BUILD_RPATH "${ONNXRUNTIME_ROOT}/lib64"
+    INSTALL_RPATH "${ONNXRUNTIME_ROOT}/lib64")
+
+# Example: match points with LightGlue
+add_executable(match_point_with_lightglue
+    src/match_point_with_lightglue.cpp
+)
+
+target_link_libraries(match_point_with_lightglue
+    ${OpenCV_LIBS}
+    ${SUPER_LIB_NAME}
+)
+
+set_target_properties(match_point_with_lightglue PROPERTIES
     BUILD_RPATH "${ONNXRUNTIME_ROOT}/lib64"
     INSTALL_RPATH "${ONNXRUNTIME_ROOT}/lib64")
