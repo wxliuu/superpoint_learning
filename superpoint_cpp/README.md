@@ -69,3 +69,9 @@ cd /root/dev/DL/superpoint_cpp/build
 ./scripts/run_full_test.sh
 ```
 你可在脚本顶部修改：H、W、NMS_DIST、CONF_THRESH、NN_THRESH、MAX_KPTS、DISPLAY_SCALE、NO_DISPLAY 等变量，覆盖所有配置选项。
+
+
+## TODO:针对superpoint_lightglue.onnx模型，可以进行互检 + 去重
+
+互检：仅接受满足 matches0[i]=j 且 matches1[j]=i 的匹配；
+或者 对同一个 j 做去重：若发现多个 i 指向同一 j，只保留 mscores0 最大的那条。
