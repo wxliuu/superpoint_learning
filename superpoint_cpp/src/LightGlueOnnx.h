@@ -61,6 +61,15 @@ private:
     std::string name_mscores0_;
     std::string name_mscores1_;
 
+    // True if model provides matches1/mscores1 (used for mutual check).
+    // If false (e.g. model outputs only 2 tensors), we fallback to one-way matching.
+    bool has_reverse_outputs_ = true;
+
+    // If true, output names are unknown/unstable (e.g. output_0/output_1). We bind all model outputs
+    // and infer semantic roles (matches0/matches1/mscores0/mscores1) after Run() using dtype/shape/content.
+    bool fallback_mode_ = false;
+    std::vector<std::string> fallback_output_names_;
+
     std::vector<float> kpts0_buf_;
     std::vector<float> kpts1_buf_;
     std::vector<float> desc0_buf_;

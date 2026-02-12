@@ -1,0 +1,4 @@
+{
+    "ros.distro": "noetic",
+    "cmake.sourceDirectory": "/root/dev/superpoint_learning/desc_testing"
+}

@@ -139,7 +139,7 @@ int main(int argc, char** argv)
     int max_kpts = 0;
     int display_scale = 1;
     bool no_display = false;
-    bool use_gpu_sp = false;
+    bool use_gpu_sp = true;
     bool descriptors_only = true;
     SuperPointOnnx sp(sp_model, nms_dist, conf_thresh, nn_thresh, max_kpts, use_gpu_sp, descriptors_only);
     std::cout << "[Info] SuperPoint desc-only mode enabled for FAST keypoints.\n";
@@ -151,7 +151,8 @@ int main(int argc, char** argv)
     sp.extractDescriptors(img2_f, pts2, desc2);
     auto t2 = Clock::now();
 
-    std::string lg_model = "/root/dev/superpoint_learning/superpoint_cpp/models/superpoint_lightglue.onnx";
+    // std::string lg_model = "/root/dev/DL/superpoint_cpp/models/superpoint_lightglue.onnx";
+    std::string lg_model = "/root/dev/superpoint_learning/superpoint_cpp/models/superpoint_lightglue.trt.onnx";
     bool use_gpu_lg = true;
     // 若你的 LightGlue 导出版本使用其他归一化方式，请调整此处枚举。
     LightGlueOnnx lightglue(lg_model, max_keypoints, use_gpu_lg,
